@@ -2211,10 +2211,11 @@ final me = DocState();
 // ═════════════════════════════════════════════════════════════════════════
 /// شروط عمل وضعها مركز عند تسجيل الطبيب (تتحوّل إلى دعوة بانتظار موافقته).
 class CenterTerms {
-  const CenterTerms(this.center, this.fee, this.days, this.from, this.to);
+  const CenterTerms(this.center, this.fee, this.days, this.from, this.to, {this.status = 'invitedByCenter'});
   final RegCenter center;
   final int fee, from, to; // from/to: دقائق منذ منتصف الليل
   final Set<int> days;
+  final String status; // invitedByCenter أو active
 }
 
 /// ما تعرفه المنصة عن رقم مجلس واحد.
@@ -2286,12 +2287,13 @@ Future<List<CenterTerms>> invitesFor(String lic) async {
   }
   // لا نكشف دعوات المجلس قبل إثبات ملكية رقم الهاتف عبر Firebase Phone Auth.
   if (Fb.uid == null) return const <CenterTerms>[];
-  final rows = await Fb.invitesOfLic(lic);
+  final rows = await Fb.registrationsOfLic(lic);
   final out = <CenterTerms>[];
   for (final m in rows) {
     final cid = (m['centerId'] ?? '') as String;
+    if (cid.isEmpty) continue;
     final rc = kRegCenters.where((x) => x.id == cid).firstOrNull ?? RegCenter(cid, (m['centerName'] ?? '') as String, 0, (m['city'] ?? '') as String, (m['address'] ?? '') as String, (m['centerPhone'] ?? '') as String);
-    out.add(CenterTerms(rc, ((m['fee'] ?? 0) as num).toInt(), <int>{for (final x in ((m['days'] ?? const []) as List)) (x as num).toInt()}, ((m['from'] ?? 540) as num).toInt(), ((m['to'] ?? 1080) as num).toInt()));
+    out.add(CenterTerms(rc, ((m['fee'] ?? 0) as num).toInt(), <int>{for (final x in ((m['days'] ?? const []) as List)) (x as num).toInt()}, ((m['from'] ?? 540) as num).toInt(), ((m['to'] ?? 1080) as num).toInt(), status: (m['status'] ?? 'invitedByCenter') as String));
   }
   return out;
 }
@@ -2954,17 +2956,22 @@ class _ProfileFormState extends State<ProfileFormScreen> {
           Expanded(child: Text(x.center.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: t(14.5))),
           pill(kind, kChip, kSub),
         ]),
+        if (x.center.phone.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 3), child: Text('الهاتف: ${x.center.phone}', style: t(11.5, w: FontWeight.w500, c: kSub))),
+        if (x.center.address.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 2), child: Text('العنوان: ${x.center.address}', style: t(11.5, w: FontWeight.w500, c: kSub))),
         if (x.center.area.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 2), child: Text(x.center.area, style: t(12, w: FontWeight.w500, c: kGrey))),
         gap(6),
         Text('${daysLabel(x.days)} · ${fmtTime(x.from)} - ${fmtTime(x.to)}', style: t(12, w: FontWeight.w600, c: kSub)),
         Text(x.fee > 0 ? 'سعر الكشف: ${money(x.fee)} ج.س' : 'سعر الكشف: يُتفق عليه مع المركز', style: t(12, w: FontWeight.w500, c: kSub)),
-        gap(10),
-        Row(children: [
-          _choice('قبول', Icons.check_rounded, d == true, kGreenDk, kGreenBg, () => _decide(x, true)),
-          gapW(10),
-          _choice('رفض', Icons.close_rounded, d == false, kRed, kTint, () => _decide(x, false)),
-        ]),
-        if (d == null) Padding(padding: const EdgeInsets.only(top: 6), child: Text('إن لم تقرّر الآن تبقى دعوة بانتظارك في «أماكن عملي».', style: t(11, w: FontWeight.w500, c: kGrey))),
+        if (x.status == 'active') Padding(padding: const EdgeInsets.only(top: 8), child: pill('مكان عمل مفعّل', kGreenBg, kGreenDk))
+        else ...[
+          gap(10),
+          Row(children: [
+            _choice('قبول', Icons.check_rounded, d == true, kGreenDk, kGreenBg, () => _decide(x, true)),
+            gapW(10),
+            _choice('رفض', Icons.close_rounded, d == false, kRed, kTint, () => _decide(x, false)),
+          ]),
+          if (d == null) Padding(padding: const EdgeInsets.only(top: 6), child: Text('إن لم تقرّر الآن تبقى بانتظارك في «أماكن عملي».', style: t(11, w: FontWeight.w500, c: kGrey))),
+        ],
       ]),
     );
   }
@@ -2992,10 +2999,10 @@ class _ProfileFormState extends State<ProfileFormScreen> {
         Row(children: [
           const Icon(Icons.mark_email_unread_rounded, color: kRed, size: 22),
           gapW(8),
-          Expanded(child: Text(invites.length == 1 ? 'مركز سجّلك برقم تسجيلك الطبي' : '${invites.length} مراكز سجّلتك برقم تسجيلك الطبي', style: t(14.5))),
+          Expanded(child: Text(invites.length == 1 ? 'المركز الذي سجّلك برقمك الطبي' : 'المراكز التي سجّلتك برقمك الطبي', style: t(14.5))),
         ]),
         gap(6),
-        Text('اقبل المراكز التي تعمل فيها ليظهر لك الحجز المباشر هناك، أو ارفض ما لا يخصّك. يمكنك تغيير قرارك لاحقاً من «أماكن عملي».', style: t(12, w: FontWeight.w500, c: kSub, h: 1.6)),
+        Text('تظهر هنا جميع المراكز التي أضافتك برقم تسجيلك الطبي، مع بيانات التواصل ومواعيد العمل. يمكنك قبول أو رفض المراكز التي تنتظر قرارك.', style: t(12, w: FontWeight.w500, c: kSub, h: 1.6)),
         for (final x in invites) _inviteRow(x),
       ]),
     );
