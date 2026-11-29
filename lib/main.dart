@@ -1,14 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
-import 'dart:typed_data';
 import 'package:flutter/cupertino.dart' show CupertinoPicker;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'tabibak_firebase.dart';
-import 'passkey_auth_service.dart';
-import 'passkey_ui.dart';
 
 // ═════════════════════════════════════════════════════════════════════════
 //  طبيبك للأطباء — تطبيق الأخصائي
@@ -2516,8 +2513,6 @@ class AuthScreen extends StatefulWidget {
 class _AuthState extends State<AuthScreen> {
   final cn = TextEditingController();
   final ph = TextEditingController();
-  // مساحة حسابات خاصة بتطبيق الأطباء: لا يشاركها تطبيقا المرضى والمراكز.
-  final passkey = PasskeyAuthService(app: 'tabebik_doctor');
   bool signInMode = false, agree = false, busy = false;
   String? eCouncil, ePhone, eAgree, err;
 
@@ -2525,7 +2520,6 @@ class _AuthState extends State<AuthScreen> {
   void dispose() {
     cn.dispose();
     ph.dispose();
-    passkey.close();
     super.dispose();
   }
 
@@ -2536,31 +2530,6 @@ class _AuthState extends State<AuthScreen> {
       signInMode = signIn;
       err = eCouncil = ePhone = eAgree = null;
     });
-  }
-
-  /// بعد نجاح مفتاح المرور: يطابق الملف المهني (رقم المجلس + الهاتف) ويفتح الشاشة المناسبة.
-  Future<void> finishRemote(String council, String phone) async {
-    final result = await me.afterSignIn(council, phone);
-    if (!mounted) return;
-    switch (result) {
-      case 'existing':
-        snack(context, 'تم الدخول بمفتاح المرور', ok: true);
-        home(context);
-        return;
-      case 'claim':
-      case 'new':
-        Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const ProfileFormScreen(setup: true)));
-        return;
-      case 'denied':
-        await Fb.signOut();
-        throw const PasskeyAuthException('رقم المجلس مرتبط بملف مهني آخر. إن كان لك حساب سابق فاختر «لدي حساب»، وإلا تواصل مع الدعم لمراجعة الهوية.');
-      case 'other':
-        await Fb.signOut();
-        throw const PasskeyAuthException('مفتاح المرور هذا مرتبط برقم مجلس مختلف.');
-      default:
-        await Fb.signOut();
-        throw const PasskeyAuthException('تعذر تحميل الملف المهني. حاول مجدداً.');
-    }
   }
 
   // ───── حساب جديد ─────
@@ -2589,20 +2558,6 @@ class _AuthState extends State<AuthScreen> {
 
     setState(() => busy = true);
     try {
-      if (Fb.on && kPasskeyAuthEnabled) {
-        final pin = await requestSecurityPin(context, confirm: true);
-        if (pin.isEmpty) return;
-        await passkey.registerAccount(pin: pin, displayName: 'طبيب $council', phone: phone, professionalId: council);
-        final savedCouncil = (passkey.accountData['professionalId'] ?? '').toString();
-        final savedPhone = (passkey.accountData['phone'] ?? '').toString();
-        if (savedCouncil != council || savedPhone != phone) {
-          await Fb.signOut();
-          throw const PasskeyAuthException('مفتاح المرور الذي اخترته مرتبط برقم مجلس أو هاتف مختلف.');
-        }
-        await finishRemote(council, phone);
-        return;
-      }
-
       // وضع العرض المحلي فقط: لا يوجد رمز تحقق ولا إرسال رسائل.
       if (me.registered && me.council == council) {
         me.phone = phone;
@@ -2627,46 +2582,21 @@ class _AuthState extends State<AuthScreen> {
       }
       Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const ProfileFormScreen(setup: true)));
     } catch (e) {
-      if (mounted) setState(() => err = passkeyErrorText(e, 'تعذر إنشاء الحساب. تحقق من قفل الجهاز والإنترنت.'));
+      if (mounted) setState(() => err = 'تعذر إنشاء الحساب: $e');
     } finally {
       if (mounted) setState(() => busy = false);
     }
   }
 
-  // ───── لدي حساب: لمسة واحدة، والهوية المهنية تُقرأ من مفتاح المرور نفسه ─────
+  // ───── الدخول المحلي المؤقت: لا Passkey أو PIN أو Firebase Auth ─────
   Future<void> signIn() async {
     if (busy) return;
     FocusScope.of(context).unfocus();
-    if (!Fb.on || !kPasskeyAuthEnabled) {
-      if (me.registered) {
-        snack(context, 'تم الدخول', ok: true);
-        home(context);
-      } else {
-        setState(() => err = 'لا يوجد حساب محفوظ على هذا الجهاز. اختر «حساب جديد» أولاً.');
-      }
-      return;
-    }
-    setState(() {
-      busy = true;
-      err = null;
-    });
-    try {
-      await passkey.signIn(requestPin: () => mounted ? requestSecurityPin(context) : Future.value(''));
-      final council = normLic((passkey.accountData['professionalId'] ?? '').toString());
-      final phone = normPhone((passkey.accountData['phone'] ?? '').toString());
-      if (council == null || phone == null) {
-        await Fb.signOut();
-        throw const PasskeyAuthException('مفتاح المرور هذا غير مرتبط ببيانات مهنية. اختر «حساب جديد» لإنشاء حسابك.');
-      }
-      await finishRemote(council, phone);
-    } on PasskeyAuthException catch (e) {
-      if (mounted) {
-        setState(() => err = e.code == 'passkey-not-found' ? 'لم نجد مفتاح مرور لحساب طبيب على هذا الجهاز. اختر «حساب جديد» لإنشاء حسابك.' : e.message);
-      }
-    } catch (_) {
-      if (mounted) setState(() => err = 'تعذر تسجيل الدخول. اختر مفتاح المرور المرتبط بحسابك ثم أدخل الـ PIN.');
-    } finally {
-      if (mounted) setState(() => busy = false);
+    if (me.registered) {
+      snack(context, 'تم الدخول إلى الحساب المحلي', ok: true);
+      home(context);
+    } else {
+      setState(() => err = 'لا يوجد حساب محفوظ على هذا الجهاز. اختر «حساب جديد» أولاً.');
     }
   }
 
@@ -2824,11 +2754,11 @@ class _AuthState extends State<AuthScreen> {
   Widget signInBody() => Column(
         key: const ValueKey('in'),
         children: [
-          PasskeyOrb(busy: busy),
-          gap(4),
+          Icon(Icons.account_circle_rounded, size: 76, color: kRed),
+          gap(8),
           Text('أهلاً بعودتك يا دكتور', style: t(21)),
           gap(6),
-          Text('اضغط الزر، اختر مفتاح المرور المحفوظ على جهازك وأكّد ببصمتك. لا حاجة لكتابة رقم المجلس أو الهاتف.', textAlign: TextAlign.center, style: t(13, w: FontWeight.w500, c: kGrey, h: 1.7)),
+          Text('الدخول التجريبي يستخدم الحساب المحلي المحفوظ على هذا الجهاز فقط. لا يتطلب Passkey أو PIN.', textAlign: TextAlign.center, style: t(13, w: FontWeight.w500, c: kGrey, h: 1.7)),
         ],
       );
 
@@ -2875,9 +2805,9 @@ class _AuthState extends State<AuthScreen> {
                     child: signInMode ? signInBody() : signUpBody(),
                   ),
                 ),
-                if (err != null) PasskeyErrorBox(err!),
+                if (err != null) Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: kTint, borderRadius: BorderRadius.circular(14)), child: Text(err!, style: t(12.5, c: kRed))),
                 gap(18),
-                RedButton(signInMode ? 'الدخول بمفتاح المرور' : 'إنشاء الحساب', icon: Icons.fingerprint_rounded, height: 58, loading: busy, onTap: signInMode ? signIn : register),
+                RedButton(signInMode ? 'الدخول التجريبي' : 'إنشاء الحساب التجريبي', icon: signInMode ? Icons.login_rounded : Icons.person_add_alt_1_rounded, height: 58, loading: busy, onTap: signInMode ? signIn : register),
                 gap(6),
                 footer(),
               ],
