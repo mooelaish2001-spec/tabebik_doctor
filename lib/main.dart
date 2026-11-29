@@ -1528,7 +1528,7 @@ class DocState extends ChangeNotifier {
         final ownerUid = (d['uid'] ?? '').toString();
         if (d['claimed'] == true && ownerUid.isNotEmpty && ownerUid != u) return 'denied';
       }
-      final invitations = await Fb.invitesOfLic(lic);
+      final invitations = await Fb.registrationsOfLic(lic);
       reset();
       begin(lic, ph);
       if (d != null) {
