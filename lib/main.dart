@@ -2685,7 +2685,7 @@ class _AuthState extends State<AuthScreen> {
           ),
           Row(children: [
             modeTab('حساب جديد', Icons.person_add_alt_1_rounded, !signInMode, () => setMode(false)),
-            modeTab('لدي حساب', Icons.fingerprint_rounded, signInMode, () => setMode(true)),
+            modeTab('لدي حساب', Icons.login_rounded, signInMode, () => setMode(true)),
           ]),
         ]),
       );
@@ -2706,9 +2706,9 @@ class _AuthState extends State<AuthScreen> {
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           flowStep(Icons.badge_rounded, 'مجلسك وهاتفك', kBlue, kBlueBg),
           flowArrow(),
-          flowStep(Icons.lock_rounded, 'PIN من 6 أرقام', kOrange, kOrangeBg),
+          flowStep(Icons.phone_android_rounded, 'حساب محلي', kOrange, kOrangeBg),
           flowArrow(),
-          flowStep(Icons.fingerprint_rounded, 'بصمتك أو وجهك', kRed, kTint),
+          flowStep(Icons.medical_information_rounded, 'ملف الطبيب', kRed, kTint),
         ]),
       );
 
