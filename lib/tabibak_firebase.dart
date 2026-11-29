@@ -118,10 +118,10 @@ class Fb {
   static Stream<List<Map<String, dynamic>>> membershipsOfCenter(String centerId) => _watch(_db.collection('memberships').where('centerId', isEqualTo: centerId));
   static Stream<List<Map<String, dynamic>>> membershipsOfDoctor(String lic) => _watch(_db.collection('memberships').where('lic', isEqualTo: lic));
 
-  /// دعوات المراكز المعلقة لرقم المجلس.
-  static Future<List<Map<String, dynamic>>> invitesOfLic(String lic) async {
-    final q = await _db.collection('memberships').where('lic', isEqualTo: lic).where('status', isEqualTo: 'invitedByCenter').get();
-    return [for (final d in q.docs) _row(d)];
+  /// كل المراكز التي سجلت الطبيب برقم المجلس، باستثناء العضويات المحذوفة.
+  static Future<List<Map<String, dynamic>>> registrationsOfLic(String lic) async {
+    final q = await _db.collection('memberships').where('lic', isEqualTo: lic).get();
+    return [for (final d in q.docs) if ((d.data()['status'] ?? '') != 'removed') _row(d)];
   }
 
   /// مراقبة ملف الطبيب العام (لمعرفة توثيقه من الإدارة).
