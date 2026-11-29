@@ -2247,7 +2247,12 @@ class PlatformApi {
         ..specialty = 'عيون'
         ..quals = ['بكالوريوس الطب والجراحة + دبلوم عيون']
         ..exp = 5,
-      terms: [CenterTerms(kRegCenters[0], 6000, {0, 1, 2, 3, 4}, 540, 900)],
+      terms: [
+        // بيانات وهمية للعرض فقط — لا تُكتب في Firestore ولا تمثل مراكز حقيقية.
+        CenterTerms(kDemoRegCenters[0], 6000, {0, 1, 2, 3, 4}, 540, 900),
+        CenterTerms(kDemoRegCenters[3], 8500, {0, 2, 4}, 600, 960),
+        CenterTerms(kDemoRegCenters[4], 7000, {1, 3, 5}, 480, 840, status: 'active'),
+      ],
     );
   }
 
@@ -2281,11 +2286,12 @@ const kBoss = 'يا بوص';
 /// المراكز التي سجّلت رقم المجلس هذا (دعوات بانتظار قرار الأخصائي). تُعرض له بمجرد كتابة الرقم في شاشة الدخول
 /// (قبل التحقق بالهاتف): الوضع التجريبي من سجل المنصة، ومع Firebase من عضويات invitedByCenter (الدليل العام).
 Future<List<CenterTerms>> invitesFor(String lic) async {
-  if (!Fb.on) {
-    final r = platform.find(lic);
-    return (r != null && !r.claimed) ? r.terms : const <CenterTerms>[];
-  }
-  // لا نكشف دعوات المجلس قبل إثبات ملكية رقم الهاتف عبر Firebase Phone Auth.
+  // رقم تجريبي ثابت لعرض تدفق تسجيل المراكز حتى عند تهيئة Firebase.
+  // البيانات أدناه محلية فقط ولا تُقرأ من Firestore ولا تُكتب إليه.
+  final demo = platform.find(lic);
+  if (demo != null && !demo.claimed) return demo.terms;
+  if (!Fb.on) return const <CenterTerms>[];
+  // لا نكشف بيانات المراكز الحقيقية قبل إثبات ملكية حساب الطبيب.
   if (Fb.uid == null) return const <CenterTerms>[];
   final rows = await Fb.registrationsOfLic(lic);
   final out = <CenterTerms>[];
