@@ -3007,6 +3007,10 @@ class _ProfileFormState extends State<ProfileFormScreen> {
           gapW(8),
           Expanded(child: Text(invites.length == 1 ? 'المركز الذي سجّلك برقمك الطبي' : 'المراكز التي سجّلتك برقمك الطبي', style: t(14.5))),
         ]),
+        if (me.council == '89012') ...[
+          gap(8),
+          Align(alignment: Alignment.centerRight, child: pill('عرض تجريبي — بيانات وهمية', kAmberBg, kAmber)),
+        ],
         gap(6),
         Text('تظهر هنا جميع المراكز التي أضافتك برقم تسجيلك الطبي، مع بيانات التواصل ومواعيد العمل. يمكنك قبول أو رفض المراكز التي تنتظر قرارك.', style: t(12, w: FontWeight.w500, c: kSub, h: 1.6)),
         for (final x in invites) _inviteRow(x),
