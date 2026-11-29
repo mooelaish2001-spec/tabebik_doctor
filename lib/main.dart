@@ -24,6 +24,7 @@ import 'passkey_ui.dart';
 // ═════════════════════════════════════════════════════════════════════════
 
 // ───────────────────────── Design tokens ─────────────────────────
+const bool kPasskeyAuthEnabled = false; // TEMP: local demo mode; set true to restore Passkey + Firebase auth.
 const kRed = Color(0xFFD9141E);
 const kInk = Color(0xFF1B2A4A);
 const kGrey = Color(0xFF7B8494);
@@ -2280,7 +2281,7 @@ Future<List<CenterTerms>> invitesFor(String lic) async {
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Fb.init();
-  if (Fb.on) {
+  if (Fb.on && kPasskeyAuthEnabled) {
     // استعادة جلسة الطبيب من Firebase ثم بدء مراقبة المراكز والحجوزات والعضويات.
     await me.restoreRemote();
     CentersFeed.start();
@@ -2588,7 +2589,7 @@ class _AuthState extends State<AuthScreen> {
 
     setState(() => busy = true);
     try {
-      if (Fb.on) {
+      if (Fb.on && kPasskeyAuthEnabled) {
         final pin = await requestSecurityPin(context, confirm: true);
         if (pin.isEmpty) return;
         await passkey.registerAccount(pin: pin, displayName: 'طبيب $council', phone: phone, professionalId: council);
@@ -2636,7 +2637,7 @@ class _AuthState extends State<AuthScreen> {
   Future<void> signIn() async {
     if (busy) return;
     FocusScope.of(context).unfocus();
-    if (!Fb.on) {
+    if (!Fb.on || !kPasskeyAuthEnabled) {
       if (me.registered) {
         snack(context, 'تم الدخول', ok: true);
         home(context);
