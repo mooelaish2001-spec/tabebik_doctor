@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'package:flutter/cupertino.dart' show CupertinoPicker;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'tabibak_firebase.dart';
 
@@ -905,13 +907,31 @@ Future<bool> openWhatsApp(BuildContext c, String phone, String msg) async {
 /// بلا حزم: تُرجع null. لتفعيلها أضف image_picker ثم:
 ///   final x = await ImagePicker().pickImage(source: camera ? ImageSource.camera : ImageSource.gallery, maxWidth: 800, imageQuality: 80);
 ///   return x?.readAsBytes();
-Future<Uint8List?> pickPhotoBytes(bool camera) async => null;
+Future<Uint8List?> pickPhotoBytes(bool camera) async {
+  final picker = ImagePicker();
+  final file = await picker.pickImage(
+    source: camera ? ImageSource.camera : ImageSource.gallery,
+    maxWidth: 1200,
+    imageQuality: 82,
+  );
+  if (file == null) return null;
+  return file.readAsBytes();
+}
 
 /// نقطة الربط (2-ب) — التقاط/اختيار صورة مستند (بطاقة المجلس · فحوصات) بدقة أعلى من الصورة الشخصية.
 /// بلا حزم: تُرجع null. لتفعيلها أضف image_picker ثم:
 ///   final x = await ImagePicker().pickImage(source: camera ? ImageSource.camera : ImageSource.gallery, maxWidth: 1800, imageQuality: 85);
 ///   return x?.readAsBytes();
-Future<Uint8List?> pickDocBytes(bool camera) async => null;
+Future<Uint8List?> pickDocBytes(bool camera) async {
+  final picker = ImagePicker();
+  final file = await picker.pickImage(
+    source: camera ? ImageSource.camera : ImageSource.gallery,
+    maxWidth: 1800,
+    imageQuality: 85,
+  );
+  if (file == null) return null;
+  return file.readAsBytes();
+}
 
 /// أكبر حجم مقبول لصورة مستند (بطاقة المجلس).
 const kMaxDocBytes = 6 * 1024 * 1024;
@@ -3013,7 +3033,7 @@ class _ProfileFormState extends State<ProfileFormScreen> {
     final b = await pickPhotoBytes(r == 1);
     if (!mounted) return;
     if (b == null) {
-      snack(context, 'اختيار الصور غير مفعّل في هذه النسخة التجريبية');
+      snack(context, 'لم يتم اختيار صورة');
       return;
     }
     setState(() => photo = b);
@@ -3057,7 +3077,7 @@ class _ProfileFormState extends State<ProfileFormScreen> {
         final pb = await pickDocBytes(r == 1);
         if (!mounted) return;
         if (pb == null) {
-          snack(context, 'اختيار الصور غير مفعّل في هذه النسخة التجريبية');
+          snack(context, 'لم يتم اختيار صورة');
           return;
         }
         if (pb.length > kMaxDocBytes) {
