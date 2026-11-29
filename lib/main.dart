@@ -1521,28 +1521,30 @@ class DocState extends ChangeNotifier {
         }
         return 'other'; // هذا الهاتف مسجّل برقم مجلس آخر
       }
-      final key = await Fb.doctorKey(lic);
-      if (key.denied || (key.exists && key.phone.isNotEmpty && key.phone != ph)) return 'denied';
+      // رقم المجلس هو هوية الطبيب داخل المنصة؛ لا نطابق هاتفه أو اسمه بما أدخله المركز.
+      // لا نسمح مع ذلك بالاستيلاء على ملف سبق أن ربطه طبيب بحساب آخر.
+      final d = await Fb.getDoctor(lic);
+      if (d != null) {
+        final ownerUid = (d['uid'] ?? '').toString();
+        if (d['claimed'] == true && ownerUid.isNotEmpty && ownerUid != u) return 'denied';
+      }
+      final invitations = await Fb.invitesOfLic(lic);
       reset();
       begin(lic, ph);
-      if (key.exists) {
-        // سجّله مركز بهذا الهاتف: نطالب بالملف ونعبّئ بياناته.
-        final d = await Fb.getDoctor(lic);
-        if (d != null) {
-          name = (d['name'] ?? '') as String;
-          gender = d['female'] == true ? 1 : 0;
-          specialty = (d['spec'] ?? '') as String;
-          exp = ((d['exp'] ?? -1) as num).toInt();
-          final q = (d['quals'] ?? '') as String;
-          quals = q.isEmpty ? <String>[] : [q];
-        }
-        _fbNew = false;
-        _claimNote = true;
-        claimedFrom = kRegCenters.where((x) => x.id == ((d?['createdBy'] ?? '') as String)).firstOrNull?.name ?? 'أحد المراكز';
-        return 'claim';
+      if (d != null) {
+        name = (d['name'] ?? '') as String;
+        gender = d['female'] == true ? 1 : 0;
+        specialty = (d['spec'] ?? '') as String;
+        exp = ((d['exp'] ?? -1) as num).toInt();
+        final q = (d['quals'] ?? '') as String;
+        quals = q.isEmpty ? <String>[] : [q];
       }
-      _fbNew = true;
-      return 'new';
+      _fbNew = d == null || (d['claimed'] != true);
+      _claimNote = invitations.isNotEmpty;
+      claimedFrom = invitations.isNotEmpty
+          ? (invitations.first['centerName'] ?? 'أحد المراكز').toString()
+          : 'أحد المراكز';
+      return d != null && d['claimed'] == true ? 'claim' : 'new';
     } catch (_) {
       return 'error';
     }
