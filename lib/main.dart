@@ -2105,6 +2105,8 @@ class DocState extends ChangeNotifier {
       Workplace('مركز المسباح', 0, 'بحري', centerId: 'c1', address: 'الخرطوم - بحري - المسبح', phone: '+249 912 000 111', status: WpStatus.active, days: {0, 1, 2, 3, 4, 5}, from: 1020, to: 1200, fee: 10000),
       Workplace('مركز النيل الطبي', 0, 'شرق النيل', centerId: 'c3', address: 'الخرطوم - شرق النيل', phone: '+249 912 000 333', status: WpStatus.active, days: {0, 1, 2, 3, 4, 5}, from: 1230, to: 1350, fee: 9000),
       Workplace('مستشفى السلام', 1, 'أم درمان', centerId: 'c4', address: 'الخرطوم - أم درمان', phone: '+249 912 000 401', status: WpStatus.pending, days: {1, 3}, from: 540, to: 720, fee: 12000),
+      // دعوة وهمية واضحة للاختبار فقط — لا تمثل مركزاً حقيقياً ولا تُرسل إلى Firebase.
+      Workplace('مركز النيل التخصصي (تجريبي)', 0, 'الخرطوم', centerId: 'demo-invitation', address: 'الخرطوم - السودان', phone: '+249 900 000 000', status: WpStatus.invited, days: {0, 2, 4}, from: 600, to: 900, fee: 0),
       Workplace('عيادة الأمل', 2, 'بحري', address: 'بحري - الدروشاب', phone: '+249 91 777 6655', status: WpStatus.offApp, days: {0, 2, 4}, from: 720, to: 900, fee: 8000),
     ]);
     patients.addAll([
