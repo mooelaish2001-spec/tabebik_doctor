@@ -1331,6 +1331,8 @@ const kExamHints = ['صورة دم كاملة CBC', 'سكر تراكمي HbA1c',
 // ───────────────────────── State ─────────────────────────
 class DocState extends ChangeNotifier {
   bool registered = false, verified = false, accepting = true, notifOn = true;
+  int fontIdx = 1;
+  double get fontScale => const [.92, 1.0, 1.12][fontIdx.clamp(0, 2)];
   String council = '', phone = '', email = '', provider = 'email', name = '', specialty = '', sub = '', bio = ''; // phone للتواصل فقط · provider: email | google
   int gender = -1, grade = -1, exp = -1; // exp = -1 → غير محدد
   List<String> quals = [];
@@ -2482,7 +2484,13 @@ class DoctorApp extends StatelessWidget {
           textTheme: appTextTheme(),
           textSelectionTheme: const TextSelectionThemeData(cursorColor: kRed, selectionHandleColor: kRed),
         ),
-        builder: (c, child) => Directionality(textDirection: TextDirection.rtl, child: child!),
+        builder: (c, child) => AnimatedBuilder(
+          animation: me,
+          builder: (_, __) => MediaQuery(
+            data: MediaQuery.of(c).copyWith(textScaler: TextScaler.linear(me.fontScale)),
+            child: Directionality(textDirection: TextDirection.rtl, child: child!),
+          ),
+        ),
         home: const SplashScreen(),
       );
 }
@@ -5351,6 +5359,35 @@ class NotificationsScreen extends StatelessWidget {
 // ═════════════════════════════════════════════════════════════════════════
 //  10. حسابي
 // ═════════════════════════════════════════════════════════════════════════
+void doctorFontSheet(BuildContext c) => sheet(
+      c,
+      Column(children: [
+        Text('حجم الخط', style: t(17)),
+        gap(14),
+        for (var i = 0; i < 3; i++)
+          Tap(
+            onTap: () {
+              me.fontIdx = i;
+              me.refresh();
+              Navigator.pop(c);
+            },
+            child: Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: me.fontIdx == i ? const Color(0xFFFFF5F6) : Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: me.fontIdx == i ? kRed : kLine, width: 1.5),
+              ),
+              child: Row(children: [
+                Expanded(child: Text(const ['صغير', 'عادي', 'كبير'][i], style: t(const [13.0, 15.0, 17.0][i]))),
+                if (me.fontIdx == i) const Icon(Icons.check_circle_rounded, color: kRed),
+              ]),
+            ),
+          ),
+      ]),
+    );
+
 class AccountScreen extends StatelessWidget {
   const AccountScreen({super.key});
 
@@ -5451,6 +5488,11 @@ class AccountScreen extends StatelessWidget {
                 me.notifOn = v;
                 me.ping();
               })),
+              menuRow(Icons.text_fields_rounded, 'حجم الخط', trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                Text(const ['صغير', 'عادي', 'كبير'][me.fontIdx], style: t(12.5, c: kGrey)),
+                const SizedBox(width: 4),
+                chev(kGrey, 20),
+              ]), onTap: () => doctorFontSheet(c)),
             ]),
             secRow('الدعم'),
             group([
