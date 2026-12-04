@@ -1,47 +1,78 @@
+import com.android.build.api.dsl.ApplicationExtension
+import com.flutter.gradle.FlutterExtension
+import org.gradle.api.JavaVersion
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
 plugins {
     id("com.android.application")
-    id("kotlin-android")
-    // AGP 9 provides built-in Kotlin support; apply the Flutter plugin after Android.
+    // AGP 9 provides built-in Kotlin support; do not apply kotlin-android.
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-android {
+val flutterExtension = extensions.getByType<FlutterExtension>()
+
+extensions.configure<ApplicationExtension>("android") {
     namespace = "com.tabebik.tabebik_doctor"
-    compileSdk = flutter.compileSdkVersion
-    ndkVersion = flutter.ndkVersion
+    compileSdk = flutterExtension.compileSdkVersion
+    ndkVersion = flutterExtension.ndkVersion
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = JavaVersion.VERSION_17.toString()
-    }
-
     defaultConfig {
         applicationId = "com.tabebik.tabebik_doctor"
         // Android Credential Manager passkeys require Android 9 (API 28) or higher.
-        minSdk = maxOf(flutter.minSdkVersion, 28)
-        targetSdk = flutter.targetSdkVersion
-        versionCode = flutter.versionCode
-        versionName = flutter.versionName
+        minSdk = maxOf(flutterExtension.minSdkVersion, 28)
+        targetSdk = flutterExtension.targetSdkVersion
+        versionCode = flutterExtension.versionCode
+        versionName = flutterExtension.versionName
+    }
+
+    signingConfigs {
+        create("release") {
+            if (System.getenv("CI") == "true") {
+                storeFile = file(
+                    requireNotNull(System.getenv("CM_KEYSTORE_PATH")) {
+                        "CM_KEYSTORE_PATH is missing. Check Codemagic android_signing configuration."
+                    }
+                )
+                storePassword = requireNotNull(System.getenv("CM_KEYSTORE_PASSWORD")) {
+                    "CM_KEYSTORE_PASSWORD is missing from Codemagic."
+                }
+                keyAlias = requireNotNull(System.getenv("CM_KEY_ALIAS")) {
+                    "CM_KEY_ALIAS is missing from Codemagic."
+                }
+                keyPassword = requireNotNull(System.getenv("CM_KEY_PASSWORD")) {
+                    "CM_KEY_PASSWORD is missing from Codemagic."
+                }
+            }
+        }
     }
 
     buildTypes {
-        release {
-            // Debug signing is for testing only. Configure release signing before publishing.
-            signingConfig = signingConfigs.getByName("debug")
+        getByName("release") {
+            signingConfig = if (System.getenv("CI") == "true") {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
 }
 
+kotlin {
+    compilerOptions {
+        jvmTarget = JvmTarget.JVM_17
+    }
+}
 
 flutter {
     source = "../.."
 }
 
-// Apply Google Services only when a matching Firebase config is present.
+// Apply Google Services only when the Firebase config file is present.
 if (file("google-services.json").exists()) {
     apply(plugin = "com.google.gms.google-services")
 }
