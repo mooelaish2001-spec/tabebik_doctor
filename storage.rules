@@ -47,6 +47,25 @@ service firebase.storage {
       );
     }
 
+    // بطاقة المجلس الطبي: يرفع الطبيب ملفه إلى مجلد يحمل UID الخاص به.
+    // لا تسمح القواعد بتنزيل البطاقة من التطبيق؛ المراجعة تتم عبر صلاحيات الإدارة.
+    match /license_cards/{uid}/{fileName} {
+      allow create, update: if signedIn()
+        && request.auth.uid == uid
+        && imageUpload()
+        && fileName.matches('^[A-Za-z0-9_-]+\\.jpg
+      allow write: if centerManager(centerId) && imageUpload();
+      allow read: if false;
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+});
+      allow read, delete: if false;
+    }
+
     match /licenses/{centerId}/{fileName} {
       allow write: if centerManager(centerId) && imageUpload();
       allow read: if false;
