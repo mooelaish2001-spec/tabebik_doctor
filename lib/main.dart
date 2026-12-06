@@ -29,7 +29,7 @@ import 'tabibak_auth.dart';
 // ───────────────────────── Design tokens ─────────────────────────
 /// true = الدخول الحقيقي ببريد/Google + PIN عبر Firebase Auth (tabibak_auth.dart). للتفعيل: --dart-define=AUTH_LIVE=true (يتطلب Fb.on).
 /// false = محاكاة محلية في الذاكرة (PlatformApi) بنفس الشاشات.
-const bool kAuthLive = bool.fromEnvironment('AUTH_LIVE', defaultValue: false);
+const bool kAuthLive = bool.fromEnvironment('AUTH_LIVE', defaultValue: true);
 const bool kPasskeyAuthEnabled = false; // TEMP: local demo mode; set true to restore Passkey + Firebase auth.
 const kRed = Color(0xFFD9141E);
 const kInk = Color(0xFF1B2A4A);
@@ -837,7 +837,7 @@ bool isPin(String s) => RegExp(r'^\d{6}$').hasMatch(s);
 const kDemoData = bool.fromEnvironment('DEMO_DATA', defaultValue: false); // للإنتاج: --dart-define=DEMO_DATA=false
 
 /// أزرار «محاكاة» لقرارات الطرف الآخر (تأكيد المركز، توثيق الحساب). للإنتاج: --dart-define=SIMULATE=false
-const kSimulate = bool.fromEnvironment('SIMULATE', defaultValue: true);
+const kSimulate = bool.fromEnvironment('SIMULATE', defaultValue: false);
 
 /// هل خدمة المتابعة موصولة بالخادم؟ (الكود يصل لتطبيق المريض وتعود الصور للأخصائي). بعد الربط: --dart-define=FOLLOWUP_LIVE=true
 const kFollowUpLive = bool.fromEnvironment('FOLLOWUP_LIVE', defaultValue: false);
