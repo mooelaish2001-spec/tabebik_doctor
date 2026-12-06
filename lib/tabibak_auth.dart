@@ -11,7 +11,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 //  • يُفعَّل من main.dart بـ --dart-define=AUTH_LIVE=true (مع Fb.on).
 //
 //  المتطلبات:
-//   1) pubspec.yaml:  firebase_auth  ·  google_sign_in: ^6.2.1  (هذا الملف مكتوب لواجهة الإصدار 6)
+//   1) pubspec.yaml: firebase_auth (يستخدم FirebaseAuth.signInWithProvider مثل تطبيق المستخدم)
 //   2) Firebase Console ← Authentication ← Sign-in method: فعّل Email/Password وGoogle.
 //   3) Android: أضف بصمة SHA-1 للتطبيق ثم نزّل google-services.json من جديد.
 //      iOS: أضف REVERSED_CLIENT_ID إلى URL Schemes في Info.plist.
