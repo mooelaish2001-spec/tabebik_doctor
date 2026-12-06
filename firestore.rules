@@ -65,8 +65,8 @@ service cloud.firestore {
     }
 
     function activeMembership(lic, centerId) {
-      return exists(/databases/$(database)/documents/memberships/$(lic)_$(centerId))
-        && get(/databases/$(database)/documents/memberships/$(lic)_$(centerId)).data.status == 'active';
+      return exists(/databases/$(database)/documents/memberships/$(lic + '_' + centerId))
+        && get(/databases/$(database)/documents/memberships/$(lic + '_' + centerId)).data.status == 'active';
     }
 
     function canReadBooking(data) {
