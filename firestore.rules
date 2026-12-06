@@ -159,14 +159,24 @@ service cloud.firestore {
 
       // التسجيل الذاتي ينشئ ملفاً غير موثّق مرتبطاً بحساب Firebase الحالي.
       // create لا يسمح باستبدال وثيقة موجودة برقم المجلس نفسه.
-      allow create: if signedIn()
-        && request.resource.data.uid == request.auth.uid
-        && request.resource.data.claimed == true
-        && request.resource.data.verified == false
-        && request.resource.data.createdBy == ''
-        && request.resource.data.phone is string
-        && request.resource.data.name is string
-        && request.resource.data.spec is string;
+      allow create: if signedIn() && (
+        (
+          request.resource.data.uid == request.auth.uid
+          && request.resource.data.claimed == true
+          && request.resource.data.verified == false
+          && request.resource.data.createdBy == ''
+          && request.resource.data.phone is string
+          && request.resource.data.name is string
+          && request.resource.data.spec is string
+        )
+        || (
+          request.resource.data.uid == ''
+          && request.resource.data.verified == false
+          && request.resource.data.createdBy is string
+          && request.resource.data.createdBy != ''
+          && centerManager(request.resource.data.createdBy)
+        )
+      );
 
       allow update: if (
         doctorOwner(lic)
