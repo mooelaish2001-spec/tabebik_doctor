@@ -154,6 +154,14 @@ class Fb {
     }
   }
 
+  /// ينشئ ملفاً جديداً فقط؛ يفشل إذا كان رقم المجلس مستخدماً ولا يستبدل ملفاً سابقاً.
+  static Future<void> createDoctor(String lic, Map<String, dynamic> pub) async {
+    await _db.collection('doctors').doc(lic).create({
+      ...pub,
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+  }
+
   /// يكتب الملف العام للطبيب (ومفتاحه الخاص عند الإنشاء) في دفعة واحدة.
   static Future<void> saveDoctor(String lic, Map<String, dynamic> pub, {Map<String, dynamic>? key}) async {
     final b = _db.batch();
