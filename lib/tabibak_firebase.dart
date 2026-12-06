@@ -156,9 +156,20 @@ class Fb {
 
   /// ينشئ ملفاً جديداً فقط؛ يفشل إذا كان رقم المجلس مستخدماً ولا يستبدل ملفاً سابقاً.
   static Future<void> createDoctor(String lic, Map<String, dynamic> pub) async {
-    await _db.collection('doctors').doc(lic).create({
-      ...pub,
-      'updatedAt': FieldValue.serverTimestamp(),
+    final ref = _db.collection('doctors').doc(lic);
+    await _db.runTransaction((transaction) async {
+      final existing = await transaction.get(ref);
+      if (existing.exists) {
+        throw FirebaseException(
+          plugin: 'cloud_firestore',
+          code: 'already-exists',
+          message: 'Doctor registration number is already in use.',
+        );
+      }
+      transaction.set(ref, {
+        ...pub,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
     });
   }
 
