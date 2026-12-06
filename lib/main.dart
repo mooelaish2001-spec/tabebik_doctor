@@ -2821,6 +2821,7 @@ class _AuthState extends State<AuthScreen> {
   void setMode(bool signIn) {
     if (busy || signIn == signInMode) return;
     FocusScope.of(context).unfocus();
+    if (kAuthLive && Fb.on) TabibakAuth.clearGoogleSelection();
     setState(() {
       signInMode = signIn;
       gEmail = null;
@@ -2843,10 +2844,13 @@ class _AuthState extends State<AuthScreen> {
     });
   }
 
-  void unlinkGoogle() => setState(() {
-        gEmail = null;
-        em.clear();
-      });
+  void unlinkGoogle() {
+    if (kAuthLive && Fb.on) TabibakAuth.clearGoogleSelection();
+    setState(() {
+      gEmail = null;
+      em.clear();
+    });
+  }
 
   // ───── حساب جديد: بريد/Google + رقم المجلس + هاتف للتواصل + PIN ─────
   Future<void> register() async {
