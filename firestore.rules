@@ -149,7 +149,9 @@ service cloud.firestore {
     }
 
     match /doctors/{lic} {
-      allow read: if (resource.data.verified == true)
+      // Permit transaction get() for a missing profile only; no document data is exposed.
+      allow read: if !exists(/databases/$(database)/documents/doctors/$(lic))
+        || (resource.data.verified == true)
         || (signedIn() && resource.data.uid == request.auth.uid)
         || doctorPasskeyOwner(lic)
         || doctorPhoneOwner(lic)
