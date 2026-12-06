@@ -1,5 +1,4 @@
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:google_sign_in/google_sign_in.dart';
 
 // ═════════════════════════════════════════════════════════════════════════
 //  طبيبك للأطباء — طبقة الدخول الحقيقية (Firebase Auth)
@@ -32,23 +31,39 @@ class TabibakAuth {
   TabibakAuth._();
 
   static FirebaseAuth get _auth => FirebaseAuth.instance;
-  static final GoogleSignIn _gsi = GoogleSignIn(scopes: const ['email']);
-  static GoogleSignInAccount? _g; // الحساب الذي اختاره الطبيب (يُستخدم عند التسجيل)
+  // نتيجة Google المؤكدة عبر Firebase، نحتفظ بها مؤقتاً حتى يربط الطبيب رمز PIN.
+  static UserCredential? _googleCredential;
 
   static const _badLogin = 'البريد الإلكتروني أو رمز PIN غير صحيح.';
   static const _taken = 'هذا البريد مسجّل مسبقاً. اختر «لدي حساب» للدخول.';
 
-  /// يعرض نافذة اختيار حساب Google. ok بلا بريد = ألغى الطبيب. لا يُسجّل الدخول في Firebase بعد.
+  /// يسجّل عبر Google باستخدام FirebaseAuth مباشرة، مثل تطبيق المستخدم.
+  /// يحتفظ بالجلسة مؤقتاً حتى يربط التسجيل رمز PIN بحساب Google.
   static Future<AuthRes> pickGoogle() async {
     try {
-      await _gsi.signOut(); // ليظهر اختيار الحساب في كل مرة
-      final a = await _gsi.signIn();
-      if (a == null) return const AuthRes.ok();
-      _g = a;
-      return AuthRes.ok(email: a.email.trim().toLowerCase());
+      await _auth.setLanguageCode('ar');
+      final result = await _auth.signInWithProvider(GoogleAuthProvider());
+      final email = result.user?.email?.trim().toLowerCase();
+      if (email == null || email.isEmpty) {
+        await _auth.signOut();
+        return const AuthRes.fail('لم نتمكن من قراءة البريد الإلكتروني لحساب Google.');
+      }
+      _googleCredential = result;
+      return AuthRes.ok(email: email);
+    } on FirebaseAuthException catch (e) {
+      return AuthRes.fail(_msg(e));
     } catch (_) {
       return const AuthRes.fail('تعذّر الدخول عبر Google. تحقق من الاتصال وحاول مجدداً.');
     }
+  }
+
+  /// إلغاء اختيار Google إذا عاد الطبيب للبريد أو غيّر طريقة التسجيل.
+  static Future<void> clearGoogleSelection() async {
+    if (_googleCredential == null) return;
+    _googleCredential = null;
+    try {
+      await _auth.signOut();
+    } catch (_) {}
   }
 
   /// حساب جديد. [google] = true ← البريد موثّق عبر pickGoogle ويُربط به الـPIN.
@@ -70,31 +85,35 @@ class TabibakAuth {
   }
 
   static Future<AuthRes> _signUpGoogle(String email, String pin) async {
-    final g = _g;
-    if (g == null) return const AuthRes.fail('أعد اختيار حساب Google ثم حاول مجدداً.');
-    final tok = await g.authentication;
-    final cred = GoogleAuthProvider.credential(idToken: tok.idToken, accessToken: tok.accessToken);
-    final uc = await _auth.signInWithCredential(cred);
-    final user = uc.user;
-    if (user == null) return const AuthRes.fail('تعذّر الدخول عبر Google.');
-    final isNew = uc.additionalUserInfo?.isNewUser ?? false;
+    final user = _googleCredential?.user ?? _auth.currentUser;
+    if (user == null) {
+      return const AuthRes.fail('أعد اختيار حساب Google ثم حاول مجدداً.');
+    }
+    final googleEmail = user.email?.trim().toLowerCase();
+    if (googleEmail == null || googleEmail != email.trim().toLowerCase()) {
+      await clearGoogleSelection();
+      return const AuthRes.fail('حساب Google المختار لا يطابق البريد الإلكتروني.');
+    }
 
-    // للحساب PIN سابق: لا نستبدله. يجب أن يكتب الـPIN الصحيح.
+    // إذا كان الحساب يملك PIN سابقاً، لا نغيّره؛ نتحقق من الـPIN الموجود.
     if (user.providerData.any((p) => p.providerId == 'password')) {
+      _googleCredential = null;
       await _auth.signOut();
       final r = await signIn(email, pin);
       return r.ok ? r : const AuthRes.fail(_taken);
     }
 
     try {
-      await user.linkWithCredential(EmailAuthProvider.credential(email: user.email ?? email, password: pin));
-    } catch (e) {
-      // لا نترك حساب Google بلا PIN: نحذف ما أنشأناه الآن ونخرج.
-      if (isNew) await user.delete().catchError((_) {});
-      await signOut();
-      return AuthRes.fail(e is FirebaseAuthException ? _msg(e) : 'تعذّر حفظ رمز PIN. حاول مجدداً.');
+      await user.linkWithCredential(
+        EmailAuthProvider.credential(email: user.email ?? email, password: pin),
+      );
+      _googleCredential = null;
+      return AuthRes.ok(email: email);
+    } on FirebaseAuthException catch (e) {
+      return AuthRes.fail(_msg(e));
+    } catch (_) {
+      return const AuthRes.fail('تعذّر ربط رمز PIN بحساب Google. حاول مجدداً.');
     }
-    return AuthRes.ok(email: email);
   }
 
   /// الدخول: بريد + PIN (وهو نفسه لمن سجّل عبر Google).
@@ -110,10 +129,7 @@ class TabibakAuth {
   }
 
   static Future<void> signOut() async {
-    _g = null;
-    try {
-      await _gsi.signOut();
-    } catch (_) {}
+    _googleCredential = null;
     try {
       await _auth.signOut();
     } catch (_) {}
@@ -122,6 +138,13 @@ class TabibakAuth {
   /// رسائل عربية لأكواد Firebase. بريد خاطئ وPIN خاطئ يعطيان رسالة واحدة حتى لا يُكشف وجود الحساب.
   static String _msg(FirebaseAuthException e) {
     switch (e.code) {
+      case 'web-context-canceled':
+      case 'web-context-cancelled':
+      case 'popup-closed-by-user':
+      case 'cancelled-popup-request':
+      case 'canceled':
+      case 'cancelled':
+        return 'تم إلغاء اختيار حساب Google.';
       case 'user-not-found':
       case 'wrong-password':
       case 'invalid-credential':
