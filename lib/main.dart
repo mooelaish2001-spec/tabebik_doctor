@@ -1528,7 +1528,8 @@ class DocState extends ChangeNotifier {
     registered = true;
   }
 
-  /// بعد نجاح الدخول (بريد/Google). يرجع: existing (حسابي) · claim (ملف سجّله مركز) · new · denied (رقم المجلس بحساب آخر) · other · error.
+  /// بعد نجاح الدخول: الحساب الموجود يُستعاد بواسطة UID؛ الحساب الجديد يبدأ ملفاً
+  /// غير موثّق، ثم تراجعه الإدارة قبل ظهوره للمرضى.
   Future<String> afterSignIn(String lic, String ph) async {
     final u = Fb.uid;
     if (!Fb.on || u == null) return 'error';
@@ -1540,52 +1541,46 @@ class DocState extends ChangeNotifier {
           startSync();
           return 'existing';
         }
-        return 'other'; // هذا الحساب مسجّل برقم مجلس آخر
+        return 'other';
       }
-      // رقم المجلس هو هوية الطبيب داخل المنصة؛ لا نطابق هاتفه أو اسمه بما أدخله المركز.
-      // لا نسمح مع ذلك بالاستيلاء على ملف سبق أن ربطه طبيب بحساب آخر.
-      final d = await Fb.getDoctor(lic);
-      if (d != null) {
-        final ownerUid = (d['uid'] ?? '').toString();
-        if (d['claimed'] == true && ownerUid.isNotEmpty && ownerUid != u) return 'denied';
-      }
-      final invitations = await Fb.registrationsOfLic(lic);
       reset();
       begin(lic, ph);
-      if (d != null) {
-        name = (d['name'] ?? '') as String;
-        gender = d['female'] == true ? 1 : 0;
-        specialty = (d['spec'] ?? '') as String;
-        exp = ((d['exp'] ?? -1) as num).toInt();
-        final q = (d['quals'] ?? '') as String;
-        quals = q.isEmpty ? <String>[] : [q];
-      }
-      _fbNew = d == null || (d['claimed'] != true);
-      _claimNote = invitations.isNotEmpty;
-      claimedFrom = invitations.isNotEmpty
-          ? (invitations.first['centerName'] ?? 'أحد المراكز').toString()
-          : 'أحد المراكز';
-      return d != null && d['claimed'] == true ? 'claim' : 'new';
-    } catch (_) {
+      _fbNew = true;
+      _claimNote = false;
+      claimedFrom = '';
+      return 'new';
+    } catch (e) {
+      debugPrint('Doctor onboarding lookup failed: $e');
       return 'error';
     }
   }
 
-  /// يكتب الملف العام (ومفتاح الهاتف عند الإنشاء) ثم يبدأ المزامنة.
+  /// إنشاء ملف طبيب جديد غير موثّق. لا نستخدم merge هنا حتى لا يستولي
+  /// التسجيل الجديد على ملف موجود مسبقاً برقم المجلس نفسه.
   Future<void> _publishRemote() async {
     final pub = _pub();
-    Map<String, dynamic>? key;
-    if (_fbNew) {
-      pub['verified'] = false;
-      pub['createdBy'] = '';
-      key = {'phone': phone, 'createdBy': ''};
-    }
     try {
-      await Fb.saveDoctor(council, pub, key: key);
-      _fbNew = false;
+      if (_fbNew) {
+        await Fb.createDoctor(council, {
+          ...pub,
+          'verified': false,
+          'createdBy': '',
+          'phone': phone,
+        });
+        _fbNew = false;
+      } else {
+        await Fb.saveDoctor(council, pub);
+      }
       startSync();
       await _applyDecisions();
-    } catch (_) {
+    } on FirebaseException catch (e) {
+      debugPrint('Doctor profile publish failed: ${e.code}: ${e.message}');
+      final message = e.code == 'already-exists'
+          ? 'رقم المجلس مسجّل مسبقاً. تواصل مع إدارة طبيبك لمراجعة الملف وربطه بحسابك.'
+          : 'تعذّر حفظ ملفك (${e.code}). تحقق من الاتصال ثم أعد المحاولة من «حسابي».';
+      note(Icons.error_outline_rounded, 'تعذّر حفظ ملفك', message, dest: 3);
+    } catch (e) {
+      debugPrint('Doctor profile publish failed: $e');
       note(Icons.error_outline_rounded, 'تعذّر حفظ ملفك', 'تحقق من الاتصال ثم أعد المحاولة من «حسابي».', dest: 3);
     }
   }
