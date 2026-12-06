@@ -62,7 +62,7 @@ workflows:
       - name: Build signed release APK
         script: |
           set -e
-          flutter build apk --release --no-tree-shake-icons --build-number="$BUILD_NUMBER"
+          flutter build apk --release --no-tree-shake-icons --build-number="$BUILD_NUMBER" --dart-define=AUTH_LIVE=true --dart-define=SIMULATE=false --dart-define=DEMO_DATA=false
           test -f build/app/outputs/flutter-apk/app-release.apk || {
             echo "ERROR: Release APK was not generated."
             find build android/app/build/outputs -type f -name '*.apk' -print 2>/dev/null || true
