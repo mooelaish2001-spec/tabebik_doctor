@@ -31,6 +31,7 @@ import 'tabibak_auth.dart';
 /// true = الدخول الحقيقي ببريد/Google + PIN عبر Firebase Auth (tabibak_auth.dart). للتفعيل: --dart-define=AUTH_LIVE=true (يتطلب Fb.on).
 /// false = محاكاة محلية في الذاكرة (PlatformApi) بنفس الشاشات.
 const bool kAuthLive = bool.fromEnvironment('AUTH_LIVE', defaultValue: true);
+const bool kPasskeyAuthEnabled = false; // TEMP: local demo mode; set true to restore Passkey + Firebase auth.
 const kRed = Color(0xFFD9141E);
 const kInk = Color(0xFF1B2A4A);
 const kGrey = Color(0xFF7B8494);
@@ -2458,7 +2459,7 @@ Future<List<CenterPreview>> centersPreviewFor(String lic) async {
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Fb.init();
-  if (Fb.on && kAuthLive) {
+  if (Fb.on && (kPasskeyAuthEnabled || kAuthLive)) {
     // استعادة جلسة الطبيب من Firebase ثم بدء مراقبة المراكز والحجوزات والعضويات.
     await me.restoreRemote();
     CentersFeed.start();
