@@ -12,6 +12,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:crypto/crypto.dart' show sha256;
 import 'tabibak_firebase.dart';
 import 'tabibak_auth.dart';
+import 'passkey_auth_service.dart';
 
 // ═════════════════════════════════════════════════════════════════════════
 //  طبيبك للأطباء — تطبيق الأخصائي
@@ -31,7 +32,7 @@ import 'tabibak_auth.dart';
 /// true = الدخول الحقيقي ببريد/Google + PIN عبر Firebase Auth (tabibak_auth.dart). للتفعيل: --dart-define=AUTH_LIVE=true (يتطلب Fb.on).
 /// false = محاكاة محلية في الذاكرة (PlatformApi) بنفس الشاشات.
 const bool kAuthLive = bool.fromEnvironment('AUTH_LIVE', defaultValue: true);
-const bool kPasskeyAuthEnabled = false; // TEMP: local demo mode; set true to restore Passkey + Firebase auth.
+const bool kPasskeyAuthEnabled = true; // Passkey is enabled for the doctor app.
 const kRed = Color(0xFFD9141E);
 const kInk = Color(0xFF1B2A4A);
 const kGrey = Color(0xFF7B8494);
@@ -2722,6 +2723,7 @@ class _AuthState extends State<AuthScreen> {
   final ph = TextEditingController();
   final pinC = TextEditingController();
   final pin2C = TextEditingController();
+  final PasskeyAuthService passkeys = PasskeyAuthService(app: 'tabebik_doctor');
   bool signInMode = false, agree = false, busy = false;
   String? gEmail; // بريد Google الموثّق (إن اختار المتابعة عبر Google)
   String? eEmail, eCouncil, ePhone, ePin, ePin2, eAgree, err;
@@ -2734,6 +2736,7 @@ class _AuthState extends State<AuthScreen> {
     ph.dispose();
     pinC.dispose();
     pin2C.dispose();
+    passkeys.close();
     super.dispose();
   }
 
@@ -2984,6 +2987,98 @@ class _AuthState extends State<AuthScreen> {
       }
       await TabibakAuth.signOut(); // حساب بلا ملف مهني: يكمل من «حساب جديد» بنفس البريد والـPIN
       if (mounted) setState(() => err = 'حسابك لم يكتمل بعد. اختر «حساب جديد» وأدخل نفس البريد والـPIN لتكمل بياناتك.');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+
+  // ───── التسجيل بمفتاح المرور: حساب جديد مستقل مع PIN ─────
+  Future<void> registerPasskey() async {
+    if (busy) return;
+    FocusScope.of(context).unfocus();
+    final council = normLic(cn.text);
+    final phone = normPhone(ph.text);
+    final pin = latin(pinC.text), pin2 = latin(pin2C.text);
+    setState(() {
+      eCouncil = council == null ? 'أدخل رقم المجلس الطبي (من 3 إلى 8 أرقام)' : null;
+      ePhone = phone == null ? 'أدخل رقم هاتف سوداني صحيحاً' : null;
+      ePin = isPin(pin) ? null : 'رمز PIN يتكوّن من 6 أرقام';
+      ePin2 = !isPin(pin) || pin == pin2 ? null : 'رمز PIN غير متطابق';
+      eAgree = agree ? null : 'يجب الموافقة على الشروط للمتابعة';
+      err = null;
+    });
+    if (council == null || phone == null || !isPin(pin) || pin != pin2 || !agree) return;
+    setState(() => busy = true);
+    try {
+      await passkeys.registerAccount(
+        displayName: 'طبيب',
+        phone: phone,
+        professionalId: council,
+        pin: pin,
+      );
+      final result = await me.afterSignIn(council, phone);
+      if (!mounted) return;
+      if (result == 'new') {
+        me.email = '';
+        me.provider = 'passkey';
+        CentersFeed.start();
+        Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const ProfileFormScreen(setup: true)));
+      } else {
+        await TabibakAuth.signOut();
+        setState(() => err = 'تعذّر إنشاء الملف المهني. تواصل مع إدارة طبيبك لمراجعة رقم المجلس.');
+      }
+    } catch (e) {
+      if (mounted) setState(() => err = e.toString());
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  // ───── الدخول بمفتاح المرور ثم التحقق من PIN ─────
+  Future<void> signInPasskey() async {
+    if (busy) return;
+    FocusScope.of(context).unfocus();
+    final pin = latin(pinC.text);
+    if (!isPin(pin)) {
+      setState(() {
+        ePin = 'أدخل رمز PIN من 6 أرقام';
+        err = null;
+      });
+      return;
+    }
+    setState(() {
+      busy = true;
+      ePin = null;
+      err = null;
+    });
+    try {
+      await passkeys.signIn(requestPin: () async => pin);
+      await me.restoreRemote();
+      if (!mounted) return;
+      if (me.registered) {
+        CentersFeed.start();
+        snack(context, 'تم الدخول بمفتاح المرور', ok: true);
+        home(context);
+        return;
+      }
+      final account = passkeys.accountData;
+      final council = normLic((account['professionalId'] ?? '').toString());
+      final phone = normPhone((account['phone'] ?? '').toString());
+      if (council != null && phone != null) {
+        final result = await me.afterSignIn(council, phone);
+        if (!mounted) return;
+        if (result == 'new') {
+          me.email = '';
+          me.provider = 'passkey';
+          CentersFeed.start();
+          Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const ProfileFormScreen(setup: true)));
+          return;
+        }
+      }
+      if (mounted) setState(() => err = 'مفتاح المرور صحيح، لكن لم نعثر على ملف الطبيب المرتبط به. تواصل مع الدعم.');
+    } catch (e) {
+      if (mounted) setState(() => err = e.toString());
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -3331,6 +3426,23 @@ class _AuthState extends State<AuthScreen> {
                 if (err != null) Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: kTint, borderRadius: BorderRadius.circular(14)), child: Text(err!, style: t(12.5, c: kRed))),
                 gap(18),
                 RedButton(signInMode ? 'تسجيل الدخول' : 'إنشاء الحساب', icon: signInMode ? Icons.login_rounded : Icons.person_add_alt_1_rounded, height: 58, loading: busy, onTap: signInMode ? signIn : register),
+                if (kPasskeyAuthEnabled && Fb.on) ...[
+                  gap(8),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: busy ? null : (signInMode ? signInPasskey : registerPasskey),
+                      icon: const Icon(Icons.fingerprint_rounded),
+                      label: Text(signInMode ? 'الدخول بمفتاح المرور' : 'إنشاء حساب بمفتاح المرور', style: t(13, c: kRed)),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: kRed,
+                        side: const BorderSide(color: kLine),
+                        minimumSize: const Size.fromHeight(50),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                      ),
+                    ),
+                  ),
+                ],
                 gap(6),
                 footer(),
               ],
