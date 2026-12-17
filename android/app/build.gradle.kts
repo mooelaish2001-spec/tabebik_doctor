@@ -1,11 +1,9 @@
 import com.android.build.api.dsl.ApplicationExtension
 import com.flutter.gradle.FlutterExtension
 import org.gradle.api.JavaVersion
-import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
     id("dev.flutter.flutter-gradle-plugin")
 }
 
@@ -62,11 +60,6 @@ extensions.configure<ApplicationExtension>("android") {
     }
 }
 
-kotlin {
-    compilerOptions {
-        jvmTarget = JvmTarget.JVM_11
-    }
-}
 
 flutter {
     source = "../.."
