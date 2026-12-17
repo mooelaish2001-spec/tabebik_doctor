@@ -4,13 +4,14 @@ import org.gradle.api.JavaVersion
 
 plugins {
     id("com.android.application")
+    id("org.jetbrains.kotlin.android")
     id("dev.flutter.flutter-gradle-plugin")
 }
 
 val flutterExtension = extensions.getByType<FlutterExtension>()
 
 extensions.configure<ApplicationExtension>("android") {
-    namespace = "com.tabebik.tabebik_doctor"
+    namespace = "com.tabebik.tabibek_doctor"
     compileSdk = flutterExtension.compileSdkVersion
     ndkVersion = flutterExtension.ndkVersion
 
@@ -20,7 +21,7 @@ extensions.configure<ApplicationExtension>("android") {
     }
 
     defaultConfig {
-        applicationId = "com.tabebik.tabebik_doctor"
+        applicationId = "com.tabebik.tabibek_doctor"
         // Android Credential Manager passkeys require Android 9 (API 28) or higher.
         minSdk = maxOf(flutterExtension.minSdkVersion, 28)
         targetSdk = flutterExtension.targetSdkVersion
@@ -60,12 +61,10 @@ extensions.configure<ApplicationExtension>("android") {
     }
 }
 
-
 flutter {
     source = "../.."
 }
 
-// Apply Google Services only when the Firebase config file is present.
 if (file("google-services.json").exists()) {
     apply(plugin = "com.google.gms.google-services")
 }
