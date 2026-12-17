@@ -22,7 +22,7 @@ workflows:
           import sys
 
           path = "android/app/google-services.json"
-          expected = "com.tabebik.tabibek_doctor"
+          expected = "com.tabebik.tabebik_doctor"
           try:
               with open(path, encoding="utf-8") as f:
                   data = json.load(f)
