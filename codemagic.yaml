@@ -12,14 +12,34 @@ workflows:
       - name: Validate project and Firebase configuration
         script: |
           set -e
+          echo "Source commit: $(git rev-parse HEAD)"
           test -f pubspec.yaml || { echo "ERROR: pubspec.yaml is missing"; exit 1; }
           test -f lib/main.dart || { echo "ERROR: lib/main.dart is missing"; exit 1; }
           test -f android/app/build.gradle.kts || { echo "ERROR: Android app Gradle file is missing"; exit 1; }
           test -f android/app/google-services.json || { echo "ERROR: android/app/google-services.json is missing"; exit 1; }
-          grep -q '"package_name": "com.tabebik.tabibek_doctor"' android/app/google-services.json || {
-            echo "ERROR: google-services.json has no com.tabebik.tabibek_doctor client"; exit 1;
-          }
-          echo "Project and doctor Firebase client are present."
+          python3 - <<'PY'
+          import json
+          import sys
+
+          path = "android/app/google-services.json"
+          expected = "com.tabebik.tabibek_doctor"
+          try:
+              with open(path, encoding="utf-8") as f:
+                  data = json.load(f)
+          except Exception as exc:
+              print(f"ERROR: Cannot parse {path}: {exc}")
+              sys.exit(1)
+
+          packages = [
+              item.get("client_info", {}).get("android_client_info", {}).get("package_name", "")
+              for item in data.get("client", [])
+          ]
+          print("Firebase Android clients found:", ", ".join(packages) or "(none)")
+          if expected not in packages:
+              print(f"ERROR: {path} has no {expected} client")
+              sys.exit(1)
+          print("Doctor Firebase client validated.")
+          PY
 
       - name: Prepare Gradle Wrapper without recreating Android project
         script: |
