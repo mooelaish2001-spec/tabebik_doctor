@@ -6,12 +6,14 @@ import 'package:flutter/cupertino.dart' show CupertinoPicker;
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:crypto/crypto.dart' show sha256;
 import 'tabibak_firebase.dart';
 import 'tabibak_auth.dart';
+import 'tabibak_passkey.dart';
 
 // ═════════════════════════════════════════════════════════════════════════
 //  طبيبك للأطباء — تطبيق الأخصائي
@@ -31,7 +33,8 @@ import 'tabibak_auth.dart';
 /// true = الدخول الحقيقي ببريد/Google + PIN عبر Firebase Auth (tabibak_auth.dart). للتفعيل: --dart-define=AUTH_LIVE=true (يتطلب Fb.on).
 /// false = محاكاة محلية في الذاكرة (PlatformApi) بنفس الشاشات.
 const bool kAuthLive = bool.fromEnvironment('AUTH_LIVE', defaultValue: true);
-const bool kPasskeyAuthEnabled = false; // TEMP: local demo mode; set true to restore Passkey + Firebase auth.
+/// الدخول بمفتاح المرور (Passkey) عبر Cloud Functions + Firebase Auth. للرجوع إلى بريد+PIN: --dart-define=PASSKEY=false
+const bool kPasskeyAuthEnabled = bool.fromEnvironment('PASSKEY', defaultValue: true);
 const kRed = Color(0xFFD9141E);
 const kInk = Color(0xFF1B2A4A);
 const kGrey = Color(0xFF7B8494);
@@ -970,6 +973,25 @@ Future<bool> uploadLicenseCard(String lic, Uint8List bytes) async {
   }
 }
 
+/// نقطة الربط (5) — يطلب من الخادم (Cloud Function: claimDoctor) ربط هذا الحساب برقم المجلس والهاتف:
+/// يضع custom claims (role · professionalId · accountPhone) وينشئ doctorKeys/{lic}، وهما شرطان في قواعد Firestore
+/// قبل إنشاء doctors/{lic}. يرجع: ok · denied (مرتبط بحساب آخر/هاتف مختلف) · other (الحساب بمجلس آخر) · error.
+Future<String> claimDoctorRole(String lic, String phone) async {
+  try {
+    await FirebaseFunctions.instance.httpsCallable('claimDoctor').call(<String, dynamic>{'lic': lic, 'phone': phone});
+    await Fb.user?.getIdToken(true); // يجلب التوكن الجديد بالـ claims قبل أي كتابة
+    return 'ok';
+  } on FirebaseFunctionsException catch (e) {
+    debugPrint('claimDoctor failed: ${e.code}: ${e.message}');
+    if (e.code == 'already-exists' || e.code == 'permission-denied') return 'denied';
+    if (e.code == 'failed-precondition') return 'other';
+    return 'error';
+  } catch (e) {
+    debugPrint('claimDoctor failed: $e');
+    return 'error';
+  }
+}
+
 /// نقطة الربط (4) — قائمة الأخصائيين الذين يمكن التحويل إليهم.
 /// الوضع التجريبي: قائمة ثابتة. الإنتاج: استعلام على doctors حيث verified == true (ويُفضَّل accepting != false)،
 /// والتطبيق يستبعد الطبيب نفسه. الافتراضي في الإنتاج قائمة فارغة عمداً حتى يُربط (لا نعرض أسماء وهمية).
@@ -1553,6 +1575,8 @@ class DocState extends ChangeNotifier {
         }
         return 'other';
       }
+      final claim = kPasskeyAuthEnabled ? 'ok' : await claimDoctorRole(lic, ph); // مع Passkey تأتي الـ claims من توكن الدخول نفسه
+      if (claim != 'ok') return claim;
       reset();
       begin(lic, ph);
       _fbNew = true;
@@ -2725,6 +2749,7 @@ class _AuthState extends State<AuthScreen> {
   bool signInMode = false, agree = false, busy = false;
   String? gEmail; // بريد Google الموثّق (إن اختار المتابعة عبر Google)
   String? eEmail, eCouncil, ePhone, ePin, ePin2, eAgree, err;
+  bool get _pk => kPasskeyAuthEnabled && Fb.on; // الدخول والتسجيل بمفتاح المرور
 
   @override
   void dispose() {
@@ -2871,6 +2896,7 @@ class _AuthState extends State<AuthScreen> {
   Future<void> register() async {
     if (busy) return;
     FocusScope.of(context).unfocus();
+    if (_pk) return registerPasskey();
     final email = normEmail(em.text);
     final council = normLic(cn.text);
     final phone = normPhone(ph.text);
@@ -2989,10 +3015,99 @@ class _AuthState extends State<AuthScreen> {
     }
   }
 
+  // ───── Passkey (مفتاح المرور): رقم المجلس + هاتف للتواصل، ثم بصمة أو وجه ─────
+  String _pkMsg(String code) {
+    switch (code) {
+      case 'no-credential':
+        return 'لا يوجد مفتاح مرور محفوظ على هذا الجهاز. إن لم تسجّل بعد فاختر «حساب جديد».';
+      case 'not-found':
+        return 'لم نجد مفتاح المرور هذا في النظام. اختر «حساب جديد» إن كنت جديداً.';
+      case 'domain':
+        return 'تعذّر ربط التطبيق بنطاق الدخول (assetlinks). راجع إعداد الخادم.';
+      case 'network':
+        return 'تعذّر الاتصال. تحقق من الإنترنت وحاول مجدداً.';
+      case 'aborted':
+        return 'انتهت مهلة العملية. حاول مجدداً.';
+      case 'failed-precondition':
+        return 'الخادم غير مهيّأ لمفاتيح المرور بعد. تواصل مع الدعم.';
+      default:
+        return 'تعذّرت العملية. حاول مجدداً.';
+    }
+  }
+
+  Future<void> registerPasskey() async {
+    final council = normLic(cn.text);
+    final phone = normPhone(ph.text);
+    setState(() {
+      eCouncil = council == null ? 'أدخل رقم المجلس الطبي (من 3 إلى 8 أرقام)' : null;
+      ePhone = phone == null ? 'أدخل رقم هاتف سوداني صحيحاً (مثال: 912345678)' : null;
+      eAgree = agree ? null : 'يجب الموافقة على الشروط للمتابعة';
+      err = null;
+    });
+    if (council == null || phone == null || !agree) return;
+    setState(() => busy = true);
+    try {
+      final r = await TabibakPasskey.register(council, phone);
+      if (!mounted) return;
+      if (!r.ok) {
+        if (r.cancelled) return;
+        setState(() {
+          if (r.code == 'already-exists') {
+            eCouncil = 'رقم المجلس هذا مسجّل مسبقاً. إن كان رقمك فاختر «لدي حساب»، وإلا تواصل مع الدعم.';
+          } else if (r.code == 'permission-denied') {
+            eCouncil = 'رقم المجلس هذا مسجَّل بهاتف مختلف. استخدم الهاتف الذي سجّله المركز.';
+          } else {
+            err = _pkMsg(r.code);
+          }
+        });
+        return;
+      }
+      await _enterWithPasskey(council, phone);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> signInPasskey() async {
+    setState(() {
+      busy = true;
+      err = null;
+    });
+    try {
+      final r = await TabibakPasskey.signIn();
+      if (!mounted) return;
+      if (!r.ok) {
+        if (!r.cancelled) setState(() => err = _pkMsg(r.code));
+        return;
+      }
+      await _enterWithPasskey(r.lic, r.phone);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  /// بعد نجاح مفتاح المرور: ملف موجود ← الرئيسية · لا ملف ← إكمال الملف المهني.
+  Future<void> _enterWithPasskey(String lic, String phone) async {
+    final res = await me.afterSignIn(lic, phone);
+    if (!mounted) return;
+    if (res == 'existing') {
+      CentersFeed.start();
+      snack(context, 'تم الدخول', ok: true);
+      home(context);
+    } else if (res == 'new') {
+      CentersFeed.start();
+      Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const ProfileFormScreen(setup: true)));
+    } else {
+      await Fb.signOut();
+      if (mounted) setState(() => err = res == 'other' ? 'هذا الحساب مسجّل برقم مجلس آخر.' : 'تعذّر إكمال الدخول. تحقق من الاتصال وحاول مجدداً.');
+    }
+  }
+
   // ───── الدخول: بريد/Google + PIN ─────
   Future<void> signIn() async {
     if (busy) return;
     FocusScope.of(context).unfocus();
+    if (_pk) return signInPasskey();
     final email = normEmail(em.text);
     final pin = latin(pinC.text);
     setState(() {
@@ -3140,13 +3255,18 @@ class _AuthState extends State<AuthScreen> {
 
   Widget flowArrow() => Padding(padding: const EdgeInsets.only(top: 10), child: chev(const Color(0xFFC3CAD6), 20));
 
+  Widget passkeyHero() => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 18),
+        child: Center(child: Container(width: 92, height: 92, decoration: BoxDecoration(gradient: kGradient, borderRadius: BorderRadius.circular(28)), child: const Icon(Icons.fingerprint_rounded, color: Colors.white, size: 54))),
+      );
+
   Widget howItWorks() => Container(
         padding: const EdgeInsets.fromLTRB(8, 16, 8, 14),
         decoration: BoxDecoration(color: kBg, borderRadius: BorderRadius.circular(20)),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          flowStep(Icons.alternate_email_rounded, 'بريدك أو Google', kBlue, kBlueBg),
+          flowStep(_pk ? Icons.badge_outlined : Icons.alternate_email_rounded, _pk ? 'رقم المجلس والهاتف' : 'بريدك أو Google', kBlue, kBlueBg),
           flowArrow(),
-          flowStep(Icons.lock_rounded, 'رمز PIN', kOrange, kOrangeBg),
+          flowStep(_pk ? Icons.fingerprint_rounded : Icons.lock_rounded, _pk ? 'بصمتك أو وجهك' : 'رمز PIN', kOrange, kOrangeBg),
           flowArrow(),
           flowStep(Icons.medical_information_rounded, 'ملف الطبيب', kRed, kTint),
         ]),
@@ -3219,9 +3339,9 @@ class _AuthState extends State<AuthScreen> {
         children: [
           Text('أنشئ حساب الطبيب', style: t(21)),
           gap(5),
-          Text('سجّل ببريدك الإلكتروني أو حساب Google، ثم اختر رمز PIN من 6 أرقام تدخل به.', style: t(13, w: FontWeight.w500, c: kGrey, h: 1.6)),
+          Text(_pk ? 'رقم مجلسك ورقم هاتفك، ثم تأكيد بصمتك أو وجهك. يُحفظ مفتاح دخولك على جهازك بلا كلمة سر ولا بريد.' : 'سجّل ببريدك الإلكتروني أو حساب Google، ثم اختر رمز PIN من 6 أرقام تدخل به.', style: t(13, w: FontWeight.w500, c: kGrey, h: 1.6)),
           gap(14),
-          accountBlock(),
+          if (!_pk) accountBlock(),
           AppField('رقم المجلس الطبي', controller: cn, hint: 'مثال: 12345', icon: Icons.badge_outlined, type: TextInputType.number, ltr: true, maxLength: 8, fmt: [digitsFmt], error: eCouncil, onChanged: onCouncilChanged),
           AnimatedSize(duration: const Duration(milliseconds: 240), curve: Curves.easeOutCubic, alignment: Alignment.topCenter, child: centersCard()),
           gap(4),
@@ -3237,12 +3357,12 @@ class _AuthState extends State<AuthScreen> {
               Expanded(child: Text('للتواصل فقط — لا نرسل عليه رمز تحقق ولا رسائل.', style: t(11.5, w: FontWeight.w500, c: kGrey, h: 1.5))),
             ]),
           ),
-          PinField('رمز PIN (6 أرقام)', controller: pinC, error: ePin, onChanged: (_) => setState(() {
+          if (!_pk) PinField('رمز PIN (6 أرقام)', controller: pinC, error: ePin, onChanged: (_) => setState(() {
                 ePin = null;
                 ePin2 = null;
                 err = null;
               })),
-          PinField('تأكيد رمز PIN', controller: pin2C, error: ePin2, onChanged: (_) => setState(() {
+          if (!_pk) PinField('تأكيد رمز PIN', controller: pin2C, error: ePin2, onChanged: (_) => setState(() {
                 ePin2 = null;
                 err = null;
               })),
@@ -3275,10 +3395,11 @@ class _AuthState extends State<AuthScreen> {
         children: [
           Text('أهلاً بعودتك $kBoss', style: t(21)),
           gap(5),
-          Text('ادخل ببريدك الإلكتروني أو عبر Google، ثم اكتب رمز PIN الخاص بك.', style: t(13, w: FontWeight.w500, c: kGrey, h: 1.6)),
+          Text(_pk ? 'اضغط الزر، اختر مفتاح المرور المحفوظ على جهازك وأكّد ببصمتك. لا حاجة لكتابة أي بيانات.' : 'ادخل ببريدك الإلكتروني أو عبر Google، ثم اكتب رمز PIN الخاص بك.', style: t(13, w: FontWeight.w500, c: kGrey, h: 1.6)),
           gap(14),
-          accountBlock(),
-          PinField('رمز PIN', controller: pinC, error: ePin, onChanged: (_) => setState(() {
+          if (_pk) passkeyHero(),
+          if (!_pk) accountBlock(),
+          if (!_pk) PinField('رمز PIN', controller: pinC, error: ePin, onChanged: (_) => setState(() {
                 ePin = null;
                 err = null;
               })),
@@ -3330,7 +3451,7 @@ class _AuthState extends State<AuthScreen> {
                 ),
                 if (err != null) Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: kTint, borderRadius: BorderRadius.circular(14)), child: Text(err!, style: t(12.5, c: kRed))),
                 gap(18),
-                RedButton(signInMode ? 'تسجيل الدخول' : 'إنشاء الحساب', icon: signInMode ? Icons.login_rounded : Icons.person_add_alt_1_rounded, height: 58, loading: busy, onTap: signInMode ? signIn : register),
+                RedButton(_pk ? (signInMode ? 'الدخول بمفتاح المرور' : 'إنشاء الحساب بمفتاح المرور') : (signInMode ? 'تسجيل الدخول' : 'إنشاء الحساب'), icon: _pk ? Icons.fingerprint_rounded : (signInMode ? Icons.login_rounded : Icons.person_add_alt_1_rounded), height: 58, loading: busy, onTap: signInMode ? signIn : register),
                 gap(6),
                 footer(),
               ],
@@ -5411,7 +5532,7 @@ class AccountScreen extends StatelessWidget {
   const AccountScreen({super.key});
 
   Future<void> logout(BuildContext c) async {
-    final ok = await confirm(c, 'تسجيل الخروج؟', 'يمكنك تسجيل الدخول مجدداً ببريدك الإلكتروني (أو Google) ورمز PIN.', yes: 'تسجيل الخروج', no: 'بقاء', danger: false);
+    final ok = await confirm(c, 'تسجيل الخروج؟', (kPasskeyAuthEnabled && Fb.on ? 'يمكنك تسجيل الدخول مجدداً بمفتاح المرور المحفوظ على جهازك.' : 'يمكنك تسجيل الدخول مجدداً ببريدك الإلكتروني (أو Google) ورمز PIN.'), yes: 'تسجيل الخروج', no: 'بقاء', danger: false);
     if (!ok || !c.mounted) return;
     if (Fb.on) me.signOutRemote();
     if (kAuthLive && Fb.on) TabibakAuth.signOut();
