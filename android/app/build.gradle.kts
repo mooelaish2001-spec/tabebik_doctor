@@ -11,7 +11,7 @@ plugins {
 val flutterExtension = extensions.getByType<FlutterExtension>()
 
 extensions.configure<ApplicationExtension>("android") {
-    namespace = "com.tabebik.tabibek_doctor"
+    namespace = "com.tabebik.tabebik_doctor"
     compileSdk = flutterExtension.compileSdkVersion
     ndkVersion = flutterExtension.ndkVersion
 
@@ -21,7 +21,7 @@ extensions.configure<ApplicationExtension>("android") {
     }
 
     defaultConfig {
-        applicationId = "com.tabebik.tabibek_doctor"
+        applicationId = "com.tabebik.tabebik_doctor"
         // Android Credential Manager passkeys require Android 9 (API 28) or higher.
         minSdk = maxOf(flutterExtension.minSdkVersion, 28)
         targetSdk = flutterExtension.targetSdkVersion
