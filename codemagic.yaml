@@ -16,8 +16,8 @@ workflows:
           test -f lib/main.dart || { echo "ERROR: lib/main.dart is missing"; exit 1; }
           test -f android/app/build.gradle.kts || { echo "ERROR: Android app Gradle file is missing"; exit 1; }
           test -f android/app/google-services.json || { echo "ERROR: android/app/google-services.json is missing"; exit 1; }
-          grep -q '"package_name": "com.tabebik.tabebik_doctor"' android/app/google-services.json || {
-            echo "ERROR: google-services.json has no com.tabebik.tabebik_doctor client"; exit 1;
+          grep -q '"package_name": "com.tabebik.tabibek_doctor"' android/app/google-services.json || {
+            echo "ERROR: google-services.json has no com.tabebik.tabibek_doctor client"; exit 1;
           }
           echo "Project and doctor Firebase client are present."
 
@@ -28,20 +28,20 @@ workflows:
           flutter pub get
 
           if [ ! -f android/gradlew ] || [ ! -f android/gradle/wrapper/gradle-wrapper.jar ]; then
-            echo "Gradle Wrapper is incomplete. Generating Gradle 9.5.0 wrapper files..."
+            echo "Gradle Wrapper is incomplete. Generating Gradle 8.11.1 wrapper files..."
             TEMP_DIR="$(mktemp -d)"
             mkdir -p "$TEMP_DIR/wrapper-project"
             printf "rootProject.name = 'wrapper-bootstrap'\n" > "$TEMP_DIR/wrapper-project/settings.gradle"
             touch "$TEMP_DIR/wrapper-project/build.gradle"
-            curl -fL "https://services.gradle.org/distributions/gradle-9.5.0-bin.zip" -o "$TEMP_DIR/gradle.zip"
+            curl -fL "https://services.gradle.org/distributions/gradle-8.11.1-bin.zip" -o "$TEMP_DIR/gradle.zip"
             unzip -q "$TEMP_DIR/gradle.zip" -d "$TEMP_DIR"
-            "$TEMP_DIR/gradle-9.5.0/bin/gradle" --no-daemon -p "$TEMP_DIR/wrapper-project" wrapper --gradle-version "9.5.0" --distribution-type all
+            "$TEMP_DIR/gradle-8.11.1/bin/gradle" --no-daemon -p "$TEMP_DIR/wrapper-project" wrapper --gradle-version "8.11.1" --distribution-type all
             mkdir -p android/gradle/wrapper
             cp "$TEMP_DIR/wrapper-project/gradlew" android/gradlew
             cp "$TEMP_DIR/wrapper-project/gradle/wrapper/gradle-wrapper.jar" android/gradle/wrapper/
             cp "$TEMP_DIR/wrapper-project/gradle/wrapper/gradle-wrapper.properties" android/gradle/wrapper/
             chmod +x android/gradlew
-            "$TEMP_DIR/gradle-9.5.0/bin/gradle" --stop >/dev/null 2>&1 || true
+            "$TEMP_DIR/gradle-8.11.1/bin/gradle" --stop >/dev/null 2>&1 || true
             rm -rf "$TEMP_DIR"
           fi
 
