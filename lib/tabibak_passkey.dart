@@ -32,7 +32,7 @@ class TabibakPasskey {
   TabibakPasskey._();
 
   static final _fn = FirebaseFunctions.instance;
-  static final _authenticator = PasskeyAuthenticator();
+  static final _authenticator = PasskeyAuthenticator(debugMode: true);
 
   static dynamic _deep(dynamic v) {
     if (v is Map) return {for (final e in v.entries) e.key.toString(): _deep(e.value)};
@@ -77,8 +77,8 @@ class TabibakPasskey {
       });
       await FirebaseAuth.instance.signInWithCustomToken(fin['token'] as String);
       return PasskeyResult.ok(lic: lic, phone: phone);
-    } catch (e) {
-      return _fail(e);
+    } catch (e, st) {
+      return _fail(e, st);
     }
   }
 
@@ -113,22 +113,43 @@ class TabibakPasskey {
       });
       await FirebaseAuth.instance.signInWithCustomToken(fin['token'] as String);
       return PasskeyResult.ok(lic: (fin['lic'] ?? '').toString(), phone: (fin['phone'] ?? '').toString());
-    } catch (e) {
-      return _fail(e);
+    } catch (e, st) {
+      return _fail(e, st);
     }
   }
 
-  static PasskeyResult _fail(Object e) {
-    debugPrint('Passkey failed: ${e.runtimeType}: $e');
+  static PasskeyResult _fail(Object e, StackTrace st) {
+    // نحتفظ بالاستثناء الأصلي والـ stack trace لتحديد سبب فشل Android Credential Manager.
+    debugPrint('Passkey failed [${e.runtimeType}]: $e');
+    debugPrintStack(stackTrace: st);
+
     if (e is FirebaseFunctionsException) {
-      if (e.code == 'unavailable' || e.code == 'deadline-exceeded') return const PasskeyResult.fail('network');
+      debugPrint('Passkey callable error: code=${e.code}, message=${e.message}, details=${e.details}');
+      if (e.code == 'unavailable' || e.code == 'deadline-exceeded') {
+        return const PasskeyResult.fail('network');
+      }
       return PasskeyResult.fail(e.code);
     }
-    if (e is FirebaseAuthException) return const PasskeyResult.fail('error');
-    final n = e.runtimeType.toString(); // أنواع استثناءات حزمة passkeys
-    if (n.contains('Cancelled')) return const PasskeyResult.fail('cancelled', cancelled: true);
-    if (n.contains('NoCredentials')) return const PasskeyResult.fail('no-credential');
+    if (e is FirebaseAuthException) {
+      debugPrint('Passkey Firebase Auth error: code=${e.code}, message=${e.message}');
+      return const PasskeyResult.fail('auth-error');
+    }
+
+    // أسماء الاستثناءات الرسمية في passkeys 2.22.x.
+    final n = e.runtimeType.toString();
+    if (n.contains('PasskeyAuthCancelled') || n.contains('CredentialNotAuthenticated')) {
+      return const PasskeyResult.fail('cancelled', cancelled: true);
+    }
+    if (n.contains('NoCredentialsAvailable')) return const PasskeyResult.fail('no-credential');
     if (n.contains('DomainNotAssociated')) return const PasskeyResult.fail('domain');
+    if (n.contains('MissingGoogleSignIn')) return const PasskeyResult.fail('google-account');
+    if (n.contains('SyncAccountNotAvailable')) return const PasskeyResult.fail('sync-account');
+    if (n.contains('NoCreateOption')) return const PasskeyResult.fail('no-create-option');
+    if (n.contains('MalformedBase64Url')) return const PasskeyResult.fail('invalid-options');
+    if (n.contains('PasskeyUnsupported') || n.contains('DeviceNotSupported')) {
+      return const PasskeyResult.fail('unsupported');
+    }
+    if (n.contains('Timeout')) return const PasskeyResult.fail('timeout');
     return const PasskeyResult.fail('error');
   }
 }
