@@ -3030,6 +3030,20 @@ class _AuthState extends State<AuthScreen> {
         return 'انتهت مهلة العملية. حاول مجدداً.';
       case 'failed-precondition':
         return 'الخادم غير مهيّأ لمفاتيح المرور بعد. تواصل مع الدعم.';
+      case 'google-account':
+        return 'يجب تسجيل الدخول إلى حساب Google على الجهاز قبل إنشاء مفتاح المرور.';
+      case 'sync-account':
+        return 'تعذّر الوصول إلى حساب مزامنة مفاتيح المرور. تحقق من حساب Google وخدمات Google Play.';
+      case 'no-create-option':
+        return 'لا يوجد مزوّد مفاتيح مرور مفعّل على الجهاز. فعّل Google Password Manager أو حدّث خدمات Google Play.';
+      case 'invalid-options':
+        return 'خيارات مفتاح المرور التي وصلت من الخادم غير صالحة. أعد المحاولة، وإذا تكرر الخطأ راجع الدعم.';
+      case 'unsupported':
+        return 'هذا الجهاز أو إصدار Android لا يدعم مفاتيح المرور.';
+      case 'timeout':
+        return 'انتهت مهلة إنشاء مفتاح المرور. حاول مجدداً.';
+      case 'auth-error':
+        return 'تم إنشاء مفتاح المرور لكن تعذّر إكمال تسجيل الدخول. أعد المحاولة أو تواصل مع الدعم.';
       default:
         return 'تعذّرت العملية. حاول مجدداً.';
     }
