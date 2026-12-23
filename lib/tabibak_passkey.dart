@@ -9,7 +9,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/foundation.dart' show debugPrint, debugPrintStack;
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:passkeys/authenticator.dart';
 import 'package:passkeys/types.dart';
 
@@ -121,7 +121,7 @@ class TabibakPasskey {
   static PasskeyResult _fail(Object e, StackTrace st) {
     // نحتفظ بالاستثناء الأصلي والـ stack trace لتحديد سبب فشل Android Credential Manager.
     debugPrint('Passkey failed [${e.runtimeType}]: $e');
-    debugPrintStack(stackTrace: st);
+    debugPrint('Passkey stack trace: $st');
 
     if (e is FirebaseFunctionsException) {
       debugPrint('Passkey callable error: code=${e.code}, message=${e.message}, details=${e.details}');
