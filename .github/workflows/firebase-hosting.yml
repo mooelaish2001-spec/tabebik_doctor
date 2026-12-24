@@ -1,0 +1,66 @@
+name: Deploy Firebase Hosting
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "public/**"
+      - "firebase.json"
+      - ".firebaserc"
+      - ".github/workflows/firebase-hosting.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy_hosting:
+    name: Publish Android Digital Asset Links
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate Asset Links file
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          path = Path("public/.well-known/assetlinks.json")
+          data = json.loads(path.read_text(encoding="utf-8"))
+          assert isinstance(data, list) and data, "assetlinks.json must be a non-empty JSON array"
+          item = data[0]
+          target = item.get("target", {})
+          assert target.get("namespace") == "android_app", "Invalid Android namespace"
+          assert target.get("package_name") == "com.tabebik.tabebik_doctor", "Unexpected Android package name"
+          assert "0F:60:87:A8:A1:2E:0B:02:16:FA:97:67:9D:47:34:DC:B3:34:BB:EE:29:0E:11:E9:ED:16:5E:30:ED:20:15:2E" in target.get("sha256_cert_fingerprints", []), "Expected signing fingerprint is missing"
+          print("Asset Links JSON is valid.")
+          PY
+
+      - name: Deploy Firebase Hosting
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_TABIBEK_2F25E }}
+          projectId: tabibek-2f25e
+          channelId: live
+
+      - name: Verify published Asset Links endpoint
+        run: |
+          set -e
+          URL="https://tabibek-2f25e.web.app/.well-known/assetlinks.json"
+          for attempt in 1 2 3 4 5; do
+            STATUS="$(curl -sS -o /tmp/assetlinks.json -w "%{http_code}" "$URL")"
+            if [ "$STATUS" = "200" ]; then
+              python3 -m json.tool /tmp/assetlinks.json >/dev/null
+              grep -q "com.tabebik.tabebik_doctor" /tmp/assetlinks.json
+              echo "Published and verified: $URL"
+              exit 0
+            fi
+            echo "Attempt $attempt: HTTP $STATUS; waiting for Hosting deployment..."
+            sleep 5
+          done
+          echo "ERROR: Asset Links endpoint did not return valid JSON with HTTP 200."
+          exit 1
